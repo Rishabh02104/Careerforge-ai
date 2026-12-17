@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import {progressKey} from "@/lib/progress";
+
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { generateAIResponse } from "@/services/ai";
+import { getAIFeedback } from "@/services/practice";
 
 type ExpLevel = "fresher" | "mid" | "senior";
 
@@ -203,30 +205,6 @@ const CATEGORIES = [
   ...Array.from(new Set(HR_QUESTIONS.map((q) => q.category))),
 ];
 
-async function getAIFeedback(
-  question: string,
-  userAnswer: string
-): Promise<string> {
-  try {
-    const prompt = `
-You are an expert HR interview coach.
-
-Question: "${question}"
-
-Candidate's answer: "${userAnswer}"
-
-Give specific, actionable feedback in 3-4 sentences.
-Rate it as Strong / Good / Needs Work and explain why.
-Be encouraging but honest.
-`;
-
-    return await generateAIResponse(prompt);
-  } catch (error) {
-    console.error("AI Feedback Error:", error);
-    return "Good attempt! Try to use the STAR format: specify a Situation, your exact Task, the Action you took, and the measurable Result. Aim to detail your direct individual contributions.";
-  }
-}
-
 export default function HRPage() {
   const [selected, setSelected] = useState<HRQuestion>(HR_QUESTIONS[0]);
   const [category, setCategory] = useState("All");
@@ -236,6 +214,11 @@ export default function HRPage() {
   const [showModel, setShowModel] = useState(false);
   const [practiced, setPracticed] = useState<Set<number>>(new Set());
   const [expLevel, setExpLevel] = useState<ExpLevel>("fresher");
+
+  useEffect(() => {
+    try { setPracticed(new Set(JSON.parse(localStorage.getItem(progressKey("cf_hr_questions")) || "[]"))); }
+    catch { /* Keep practice available without browser storage. */ }
+  }, []);
 
   const filtered =
     category === "All"
@@ -255,14 +238,13 @@ export default function HRPage() {
     try {
       const fb = await getAIFeedback(selected.question, userAnswer);
       setFeedback(fb);
-      setPracticed((prev) => new Set([...prev, selected.id]));
+      const completed = new Set([...practiced, selected.id]);
+      setPracticed(completed);
       
-      // Save stats to localStorage
-      if (typeof window !== "undefined") {
-        const key = "cf_hr_practice_count";
-        const count = parseInt(localStorage.getItem(key) || "0") + 1;
-        localStorage.setItem(key, count.toString());
-      }
+      try {
+        localStorage.setItem(progressKey("cf_hr_questions"), JSON.stringify([...completed]));
+        localStorage.setItem(progressKey("cf_hr_practice_count"), String(completed.size));
+      } catch { /* Feedback is still available for this session. */ }
     } catch (error) {
       console.error(error);
       setFeedback("Sorry, we had trouble connecting to the feedback API. Here's a quick tip: reflect on your direct contributions and structure your response with clear metrics.");
@@ -273,10 +255,10 @@ export default function HRPage() {
 
   return (
     <main className="min-h-screen bg-[#050816] text-white">
-      <div className="flex h-screen overflow-hidden">
+      <div className="flex flex-col md:flex-row md:h-dvh md:overflow-hidden">
 
         {/* ── Question list sidebar ──────────────────────────────────────── */}
-        <div className="w-72 border-r border-white/5 flex flex-col flex-shrink-0">
+        <div className="w-full md:w-72 border-r border-white/5 flex flex-col flex-shrink-0">
           <div className="p-4 border-b border-white/5">
             <Link
               href="/practice"
@@ -329,7 +311,13 @@ export default function HRPage() {
               {CATEGORIES.map((c) => (
                 <button
                   key={c}
-                  onClick={() => setCategory(c)}
+                  disabled={feedbackLoading}
+                  onClick={() => {
+                    setCategory(c);
+                    if (c !== "All" && selected.category !== c) {
+                      selectQuestion(HR_QUESTIONS.find(q => q.category === c)!);
+                    }
+                  }}
                   className={`rounded-full px-2 py-0.5 text-[9px] border transition ${
                     category === c
                       ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-400"
@@ -343,10 +331,11 @@ export default function HRPage() {
           </div>
 
           {/* Question list */}
-          <div className="flex-1 overflow-y-auto p-2">
+          <div className="h-40 md:h-auto md:flex-1 overflow-y-auto p-2">
             {filtered.map((q) => (
               <motion.button
                 key={q.id}
+                disabled={feedbackLoading}
                 onClick={() => selectQuestion(q)}
                 className={`w-full text-left rounded-xl p-3 mb-1.5 border transition ${
                   selected.id === q.id
@@ -372,7 +361,7 @@ export default function HRPage() {
         </div>
 
         {/* ── Main content ───────────────────────────────────────────────── */}
-        <div className="flex-1 flex flex-col overflow-hidden p-6 gap-5">
+        <div className="flex-1 flex flex-col md:overflow-hidden p-4 md:p-6 gap-5">
 
           {/* Question header */}
           <motion.div
@@ -420,11 +409,11 @@ export default function HRPage() {
                 rows={6}
                 className="w-full rounded-xl border border-white/10 bg-white/3 px-4 py-3 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500/40 resize-none leading-relaxed transition"
               />
-              <div className="flex items-center justify-between mt-2">
+              <div className="flex items-center justify-between flex-wrap gap-2 mt-2">
                 <span className="text-[10px] text-slate-600">
                   {userAnswer.length} characters
                 </span>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <motion.button
                     onClick={() => setShowModel(!showModel)}
                     className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-400"
@@ -485,16 +474,13 @@ export default function HRPage() {
                   <div className="mt-3 flex gap-2">
                     <motion.button
                       onClick={() => {
-                        const next = HR_QUESTIONS.find(
-                          (q) => q.id === selected.id + 1
-                        );
-                        if (next) selectQuestion(next);
+                        selectQuestion(filtered[(filtered.indexOf(selected) + 1) % filtered.length]);
                       }}
                       className="rounded-lg bg-cyan-500/20 border border-cyan-500/30 px-3 py-1.5 text-xs text-cyan-400"
                       whileHover={{ scale: 1.04 }}
                       whileTap={{ scale: 0.97 }}
                     >
-                      Next Question →
+                      {filtered.length === 1 ? "Practice again" : "Next Question →"}
                     </motion.button>
                     <motion.button
                       onClick={() => {

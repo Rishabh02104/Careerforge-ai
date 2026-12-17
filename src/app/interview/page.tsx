@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import {progressKey} from "@/lib/progress";
 import Link from "next/link";
 import {
   getNextQuestion,
@@ -271,10 +272,10 @@ function InterviewScreen({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="max-w-3xl mx-auto flex flex-col h-[calc(100vh-120px)]"
+      className="max-w-3xl mx-auto flex flex-col h-[calc(100dvh-120px)] min-h-[430px]"
     >
       {/* Header bar */}
-      <div className="flex items-center justify-between mb-4 flex-shrink-0">
+      <div className="flex flex-wrap gap-2 items-center justify-between mb-4 flex-shrink-0">
         <div className="flex items-center gap-3">
           <div
             className="rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-widest border"
@@ -293,7 +294,7 @@ function InterviewScreen({
             Q{questionCount} of 5
           </span>
           {/* Progress bar */}
-          <div className="w-24 h-1 bg-white/8 rounded-full overflow-hidden">
+          <div className="w-16 sm:w-24 h-1 bg-white/8 rounded-full overflow-hidden">
             <motion.div
               className="h-full rounded-full"
               style={{ background: modeColor }}
@@ -303,6 +304,7 @@ function InterviewScreen({
           </div>
           <motion.button
             onClick={onEnd}
+            disabled={isLoading}
             className="rounded-xl border border-red-500/20 bg-red-500/8 px-3 py-1.5 text-xs text-red-400"
             whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.97 }}
@@ -404,7 +406,7 @@ function ReportScreen({
 }: {
   session: InterviewSession;
   report: {
-    overallScore: number;
+    overallScore: number | null;
     grade: string;
     summary: string;
     strengths: string[];
@@ -419,8 +421,8 @@ function ReportScreen({
     report.grade.startsWith("C") ? "#f59e0b" : "#f87171";
 
   const answerScores = session.messages
-    .filter((m) => m.role === "interviewer" && m.score !== undefined)
-    .map((m) => m.score!);
+    .filter((m) => m.role === "user")
+    .map((m) => m.score);
 
   return (
     <motion.div
@@ -428,6 +430,10 @@ function ReportScreen({
       animate={{ opacity: 1, y: 0 }}
       className="max-w-3xl mx-auto flex flex-col gap-6"
     >
+      {session.currentQuestionIndex < 5 && (
+        <p className="text-sm text-cyan-300">Partial session: {session.currentQuestionIndex} of 5 answered. Only submitted answers are assessed.</p>
+      )}
+      {report.overallScore === null ? <p role="status">{report.summary}</p> : <>
       {/* Grade card */}
       <div className="rounded-2xl border border-white/10 bg-white/3 backdrop-blur-xl p-6 flex items-center gap-6">
         <motion.div
@@ -454,12 +460,13 @@ function ReportScreen({
         </div>
       </div>
 
+      </>}
       {/* Per-question scores */}
-      {answerScores.length > 0 && (
+      {answerScores.some(score => score !== undefined) && (
         <div className="rounded-2xl border border-white/8 bg-white/3 p-5">
           <h3 className="text-sm font-semibold text-white mb-4">Answer Scores</h3>
           <div className="flex gap-3 flex-wrap">
-            {answerScores.map((score, i) => (
+            {answerScores.map((score, i) => score !== undefined && (
               <motion.div
                 key={i}
                 initial={{ opacity: 0, scale: 0.8 }}
@@ -484,6 +491,7 @@ function ReportScreen({
         </div>
       )}
 
+      {report.overallScore !== null && <>
       {/* Strengths + Improvements */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="rounded-2xl border border-green-500/15 bg-green-500/5 p-5">
@@ -531,7 +539,13 @@ function ReportScreen({
         <p className="text-slate-300 text-sm">{report.recommendation}</p>
       </div>
 
-      {/* Actions */}
+      </>}
+      <section className="space-y-3">
+        <h3>Interview transcript</h3>
+        {session.messages.map((m,i) => <p key={i} className="break-words text-sm text-slate-300">
+          <strong>{m.role === "user" ? "You" : "Interviewer"}: </strong>{m.content}
+        </p>)}
+      </section>
       <div className="flex gap-3 flex-wrap">
         <motion.button
           onClick={onRestart}
@@ -566,6 +580,7 @@ function ReportScreen({
 
 // ── Main Interview Page ───────────────────────────────────────────────────────
 export default function InterviewPage() {
+  const [offline, setOffline] = useState(false);
   const [stage, setStage] = useState<Stage>("setup");
   const [session, setSession] = useState<InterviewSession | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -581,11 +596,13 @@ export default function InterviewPage() {
       isComplete: false,
     };
 
+    setOffline(false);
     setSession(newSession);
     setStage("interview");
     setIsLoading(true);
 
-    const { question } = await getNextQuestion(newSession);
+    const { question, offline } = await getNextQuestion(newSession);
+    setOffline(!!offline);
 
     setSession((prev) => ({
       ...prev!,
@@ -602,7 +619,7 @@ export default function InterviewPage() {
   }
 
   async function handleAnswer(answer: string) {
-    if (!session) return;
+    if (!session || isLoading) return;
 
     // Add user message
     const updatedSession: InterviewSession = {
@@ -628,6 +645,7 @@ export default function InterviewPage() {
 
     // Get next question + score for this answer
     const result = await getNextQuestion(updatedSession, answer);
+    setOffline(!!result.offline);
 
     setSession((prev) => ({
       ...prev!,
@@ -653,10 +671,16 @@ export default function InterviewPage() {
 
   async function endInterview(sessionToEnd?: InterviewSession) {
     const s = sessionToEnd || session;
-    if (!s) return;
+    if (!s || isLoading) return;
+    if (!s.currentQuestionIndex) return restart();
 
     setIsLoading(true);
     const finalReport = await getFinalReport(s);
+    if (s.currentQuestionIndex >= 5) {
+      const key = progressKey("cf_interviews_count");
+      try { localStorage.setItem(key, String((Number(localStorage.getItem(key)) || 0) + 1)); }
+      catch { /* Storage may be disabled. Keep the report available. */ }
+    }
     setReport(finalReport);
     setStage("report");
     setIsLoading(false);
@@ -693,7 +717,7 @@ export default function InterviewPage() {
                 animate={{ opacity: [1, 0.3, 1] }}
                 transition={{ duration: 1.5, repeat: Infinity }}
               />
-              Interview in progress
+              {offline ? "Practice questions · AI feedback unavailable" : "Interview in progress"}
             </div>
           )}
         </motion.div>

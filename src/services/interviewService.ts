@@ -1,3 +1,5 @@
+"use server";
+
 import { generateAIResponse } from "./ai";
 
 export type InterviewMode = "behavioral" | "technical" | "hr";
@@ -46,8 +48,11 @@ const FALLBACK_QUESTIONS: Record<InterviewMode, string[]> = {
 export async function getNextQuestion(
   session: InterviewSession,
   userAnswer?: string
-): Promise<{ question: string; score?: number; feedback?: string }> {
+): Promise<{ question: string; score?: number; feedback?: string; offline?: boolean }> {
   const systemPrompt = `You are an expert ${session.mode} interviewer conducting a ${session.jobTitle} interview.
+
+Prior questions (do not repeat; evaluate the answer against the last question):
+${session.messages.filter(m => m.role === "interviewer").map(m => m.content).join("\n")}
 
 Your job:
 1. Ask ONE clear interview question at a time
@@ -75,35 +80,36 @@ Respond with ONLY this JSON:
       .replace(/```/g, "")
       .trim();
 
-    return JSON.parse(cleanText);
-  } catch (error) {
-    console.error("Interview AI Error:", error);
+    const value = JSON.parse(cleanText);
+    if (typeof value.question !== "string" || !value.question.trim()) throw new Error();
+    if (!userAnswer) return { question: value.question };
+    if (!Number.isFinite(value.score) || value.score < 1 || value.score > 10 ||
+        typeof value.feedback !== "string") throw new Error();
+    return {question: value.question, score: value.score, feedback: value.feedback};
+  } catch {
 
     const questions = FALLBACK_QUESTIONS[session.mode] || FALLBACK_QUESTIONS.behavioral;
     const idx = session.messages.filter((m) => m.role === "interviewer").length;
     const question = questions[idx % questions.length];
 
-    return {
-      question,
-      score: userAnswer ? Math.floor(Math.random() * 3) + 7 : undefined,
-      feedback: userAnswer
-        ? "Good answer. Try to include more specific metrics and outcomes next time."
-        : undefined,
-    };
+    return { question, offline: true };
   }
 }
 
 export async function getFinalReport(
   session: InterviewSession
 ): Promise<{
-  overallScore: number;
+  overallScore: number | null;
   grade: string;
   summary: string;
   strengths: string[];
   improvements: string[];
   recommendation: string;
 }> {
-  const transcript = session.messages
+  // Ending early can leave an unattempted question at the end.
+  const answered = session.messages.at(-1)?.role === "interviewer"
+    ? session.messages.slice(0, -1) : session.messages;
+  const transcript = answered
     .map((m) => `${m.role === "interviewer" ? "Q" : "A"}: ${m.content}`)
     .join("\n");
 
@@ -111,6 +117,7 @@ export async function getFinalReport(
 
 Analyze this ${session.mode} interview for a ${session.jobTitle} position.
 
+Assess only the answers provided. Do not infer missing answers or penalize the session length.
 Interview transcript:
 ${transcript}
 
@@ -132,27 +139,18 @@ Respond with ONLY valid JSON:
       .replace(/```/g, "")
       .trim();
 
-    return JSON.parse(cleanText);
-  } catch (error) {
-    console.error("Final Report AI Error:", error);
+    const report = JSON.parse(cleanText);
+    if (!Number.isFinite(report.overallScore) || report.overallScore < 0 || report.overallScore > 100 ||
+        ![report.grade, report.summary, report.recommendation].every(v => typeof v === "string" && v.trim()) ||
+        ![report.strengths, report.improvements].every(a => Array.isArray(a) && a.every(v => typeof v === "string"))) {
+      throw new Error("Invalid interview report");
+    }
+    return report;
+  } catch {
 
     return {
-      overallScore: 75,
-      grade: "B+",
-      summary:
-        "The candidate showed solid communication skills and relevant experience. Answers were clear but could benefit from more specific examples with measurable outcomes.",
-      strengths: [
-        "Clear communication",
-        "Relevant experience",
-        "Professional demeanor",
-      ],
-      improvements: [
-        "Use more STAR format",
-        "Include metrics in answers",
-        "Ask more questions",
-      ],
-      recommendation:
-        "Recommended for next round with focus on technical depth.",
+      overallScore: null, grade: "", strengths: [], improvements: [], recommendation: "",
+      summary: "AI scoring is unavailable. You can still review your answers below.",
     };
   }
 }

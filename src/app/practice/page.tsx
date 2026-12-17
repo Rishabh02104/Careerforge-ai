@@ -118,8 +118,7 @@ export default function PracticePage() {
                 </span>
               </h1>
               <p className="mt-3 text-slate-400 text-base max-w-xl">
-                Choose your practice mode. Each tool is fully powered by AI
-                to give you real feedback, not generic advice.
+                Practice interview answers, run coding tests, or review HR questions.
               </p>
             </div>
 
@@ -150,14 +149,14 @@ export default function PracticePage() {
         {/* ── Main practice cards ────────────────────────────────────────── */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">
           {practices.map((p, i) => (
-            <motion.div
+            <motion.a
+              href={p.href}
               key={p.title}
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.1, duration: 0.6, ease: EASE }}
               className="rounded-2xl border border-white/8 bg-white/3 backdrop-blur-xl p-6 flex flex-col group cursor-pointer relative overflow-hidden"
               whileHover={{ y: -5, borderColor: p.color + "44" }}
-              onClick={() => router.push(p.href)}
               onMouseEnter={() => setCursor({ mode: "magnetic" })}
               onMouseLeave={resetCursor}
             >
@@ -238,7 +237,7 @@ export default function PracticePage() {
               >
                 {p.cta} →
               </motion.div>
-            </motion.div>
+            </motion.a>
           ))}
         </div>
 

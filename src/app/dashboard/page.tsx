@@ -1,5 +1,9 @@
 "use client";
 
+import {PATHS} from "@/lib/paths";
+import {matchJobs} from "@/lib/jobs";
+import {progressKey} from "@/lib/progress";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -240,14 +244,16 @@ function ResumeScoreCard({ lastResume }: { lastResume: any }) {
   );
 }
 
-function RoadmapCard({ progress }: { progress: number }) {
-  // Mock active path milestones based on progress
-  const paths = [
-    { label: "React & TypeScript", progress: Math.min(100, Math.round(progress * 1.5)), color: "#22d3ee" },
-    { label: "System Design",      progress: Math.min(100, Math.round(progress * 0.4)), color: "#8b5cf6" },
-    { label: "DSA Fundamentals",   progress: Math.min(100, Math.round(progress * 0.8)), color: "#06b6d4" },
-  ];
+function pathStats(saved: Record<string,string[]>) {
+  return PATHS.map(path => {
+    const ids = new Set(saved[path.id] || []);
+    const done = path.nodes.filter(node => ids.has(node.id)).length;
+    return {label:path.title, color:path.color, done, progress:Math.round(100*done/path.nodes.length)};
+  });
+}
 
+function RoadmapCard({ paths }: { paths: ReturnType<typeof pathStats> }) {
+  const progress = paths.reduce((sum,path) => sum + path.done, 0);
   return (
     <motion.div
       {...stagger(5)}
@@ -321,13 +327,9 @@ function RoadmapCard({ progress }: { progress: number }) {
   );
 }
 
-function JobMatchCard({ hasResume, jobsApplied }: { hasResume: boolean; jobsApplied: string[] }) {
-  const topJobs = [
-    { id: "4", title: "React Developer",    company: "Linear",    match: 94, color: "#5e6ad2" },
-    { id: "2", title: "Full Stack Engineer",company: "Vercel",    match: 88, color: "#ffffff" },
-    { id: "3", title: "Software Engineer", company: "Anthropic", match: 85, color: "#d97706" },
-  ];
-
+function JobMatchCard({ skills, jobsApplied }: { skills: string[]; jobsApplied: string[] }) {
+  const hasResume = skills.length > 0;
+  const topJobs = matchJobs(skills).sort((a,b)=>b.matchScore-a.matchScore).slice(0,3);
   return (
     <motion.div
       {...stagger(6)}
@@ -335,7 +337,7 @@ function JobMatchCard({ hasResume, jobsApplied }: { hasResume: boolean; jobsAppl
       whileHover={{ y: -3, borderColor: "rgba(52,211,153,0.3)" }}
     >
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-semibold text-white">Top Job Matches</h3>
+        <h3 className="text-sm font-semibold text-white">Sample roles by skill coverage</h3>
         <Link href="/jobs">
           <span className="text-[10px] text-green-400 hover:underline cursor-pointer">
             View all →
@@ -347,7 +349,7 @@ function JobMatchCard({ hasResume, jobsApplied }: { hasResume: boolean; jobsAppl
         <div className="text-center py-6 flex flex-col justify-center h-full">
           <p className="text-2xl mb-2">🎯</p>
           <p className="text-xs text-slate-400 leading-relaxed max-w-xs mx-auto mb-4">
-            Upload your resume first to dynamically unlock matching jobs and score skill coverage.
+            No matching skills found yet. Analyze a resume to compare it with sample roles.
           </p>
           <Link href="/jobs">
             <motion.button
@@ -387,7 +389,7 @@ function JobMatchCard({ hasResume, jobsApplied }: { hasResume: boolean; jobsAppl
                       <div className="flex items-center gap-1.5">
                         <p className="text-xs font-medium text-white">{job.title}</p>
                         {isApplied && (
-                          <span className="text-[8px] bg-green-500/20 text-green-400 px-1 rounded">Applied</span>
+                          <span className="text-[8px] bg-green-500/20 text-green-400 px-1 rounded">Viewed</span>
                         )}
                       </div>
                       <p className="text-[10px] text-slate-500">{job.company}</p>
@@ -398,12 +400,12 @@ function JobMatchCard({ hasResume, jobsApplied }: { hasResume: boolean; jobsAppl
                       <motion.div
                         className="h-full rounded-full bg-green-400"
                         initial={{ width: 0 }}
-                        animate={{ width: `${job.match}%` }}
+                        animate={{ width: `${job.matchScore}%` }}
                         transition={{ duration: 1, ease: "easeOut", delay: 0.7 + i * 0.1 }}
                       />
                     </div>
                     <span className="text-[10px] text-green-400 font-medium w-8 text-right">
-                      {job.match}%
+                      {job.matchScore}%
                     </span>
                   </div>
                 </motion.div>
@@ -441,11 +443,12 @@ export default function DashboardPage() {
   const [recentActivities, setRecentActivities] = useState<any[]>([]);
   const [appliedJobs, setAppliedJobs] = useState<string[]>([]);
 
+  const [paths,setPaths] = useState(() => pathStats({}));
   // Fetch real progress from localStorage
   useEffect(() => {
     if (typeof window !== "undefined") {
       // 1. Resume
-      const resRaw = localStorage.getItem("cf_last_resume_analysis");
+      const resRaw = localStorage.getItem(progressKey("cf_last_resume_analysis"));
       let resScore = 0;
       let resObj = null;
       if (resRaw) {
@@ -459,31 +462,27 @@ export default function DashboardPage() {
       }
 
       // 2. Interviews
-      const hrCount = parseInt(localStorage.getItem("cf_hr_practice_count") || "0");
-      const mockCount = parseInt(localStorage.getItem("cf_interviews_count") || "0");
+      const hrCount = parseInt(localStorage.getItem(progressKey("cf_hr_practice_count")) || "0");
+      const mockCount = parseInt(localStorage.getItem(progressKey("cf_interviews_count")) || "0");
       const totalInt = hrCount + mockCount;
 
       // 3. Jobs
       let jobsArr: string[] = [];
       try {
-        jobsArr = JSON.parse(localStorage.getItem("cf_jobs_applied") || "[]");
+        jobsArr = JSON.parse(localStorage.getItem(progressKey("cf_jobs_applied")) || "[]");
         setAppliedJobs(jobsArr);
       } catch (e) {
         console.error(e);
       }
 
       // 4. Roadmap progress
-      let completedCount = 0;
+      let totals = pathStats({});
       try {
-        const progressObj = JSON.parse(localStorage.getItem("cf_roadmap_progress") || "{}");
-        Object.values(progressObj).forEach((arr: any) => {
-          completedCount += (arr || []).length;
-        });
-      } catch (e) {
-        console.error(e);
-      }
-      // Say 6 milestones represents 100% learning path match
-      const roadmapPercent = Math.min(100, Math.round((completedCount / 6) * 100));
+        totals = pathStats(JSON.parse(localStorage.getItem(progressKey("cf_roadmap_progress")) || "{}"));
+      } catch { /* Ignore unreadable local progress. */ }
+      setPaths(totals);
+      const completedCount = totals.reduce((n,path) => n + path.done,0);
+      const roadmapPercent = Math.round(100*completedCount / PATHS.reduce((n,path) => n+path.nodes.length,0));
 
       setStats({
         resumeScore: resScore,
@@ -495,19 +494,19 @@ export default function DashboardPage() {
       // Assemble recent activities
       const acts: any[] = [];
       if (resObj) {
-        acts.push({ icon: "📄", text: `Analyzed resume "${resObj.jobTitleMatch || 'Profile'}"`, time: "Just now", color: "#22d3ee" });
+        acts.push({ icon: "📄", text: `Analyzed resume "${resObj.jobTitleMatch || 'Profile'}"`, time: "Latest", color: "#22d3ee" });
       }
       if (hrCount > 0) {
-        acts.push({ icon: "🧠", text: `Practiced ${hrCount} HR questions`, time: "Today", color: "#a78bfa" });
+        acts.push({ icon: "🧠", text: `Practiced ${hrCount} HR questions`, time: "Total", color: "#a78bfa" });
       }
       if (mockCount > 0) {
-        acts.push({ icon: "💬", text: `Completed ${mockCount} AI mock interviews`, time: "Today", color: "#8b5cf6" });
+        acts.push({ icon: "💬", text: `Completed ${mockCount} AI mock interviews`, time: "Total", color: "#8b5cf6" });
       }
       if (completedCount > 0) {
         acts.push({ icon: "🗺️", text: `Unlocked ${completedCount} roadmap milestones`, time: "Recent", color: "#34d399" });
       }
       if (jobsArr.length > 0) {
-        acts.push({ icon: "🎯", text: `Applied to ${jobsArr.length} tracked jobs`, time: "Recent", color: "#f59e0b" });
+        acts.push({ icon: "🎯", text: `Viewed ${jobsArr.length} career links`, time: "Recent", color: "#f59e0b" });
       }
 
       setRecentActivities(acts);
@@ -531,27 +530,27 @@ export default function DashboardPage() {
   }
 
   const statItems = [
-    { label: "Resume Score",    value: stats.resumeScore || "N/A", unit: "/100", color: "#22d3ee", trend: lastResume ? "Latest scan score" : "No resume scanned",   index: 0 },
+    { label: "Resume Score",    value: lastResume ? stats.resumeScore : "N/A", unit: "/100", color: "#22d3ee", trend: lastResume ? "Latest scan score" : "No resume scanned",   index: 0 },
     { label: "Interviews Done", value: stats.interviewsCount,      unit: "",     color: "#8b5cf6", trend: stats.interviewsCount > 0 ? "Total rounds practiced" : "Practice to see stats",   index: 1 },
     { label: "Roadmap Milestones",  value: stats.skillsMatched,      unit: "%",    color: "#06b6d4", trend: stats.skillsMatched > 0 ? "Completed milestones" : "Start roadmap steps", index: 2 },
-    { label: "Jobs Tracked",    value: stats.jobsAppliedCount,     unit: "",     color: "#a78bfa", trend: stats.jobsAppliedCount > 0 ? "Applications submitted" : "Find and apply to jobs",     index: 3 },
+    { label: "Jobs Tracked",    value: stats.jobsAppliedCount,     unit: "",     color: "#a78bfa", trend: stats.jobsAppliedCount > 0 ? "Tracked job links" : "Find and apply to jobs",     index: 3 },
   ];
 
   return (
     <main className="min-h-screen bg-[#050816] text-white">
-      <div className="flex min-h-screen">
+      <div className="flex flex-col lg:flex-row min-h-screen">
 
         {/* ── Sidebar ────────────────────────────────────────────────────── */}
         <motion.aside
           initial={{ x: -60, opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
           transition={{ duration: 0.5, ease: EASE }}
-          className="w-56 border-r border-white/5 bg-white/2 backdrop-blur-xl flex flex-col p-5 gap-1 flex-shrink-0"
+          className="w-full lg:w-56 border-r border-white/5 bg-white/2 backdrop-blur-xl flex flex-wrap lg:flex-col p-3 lg:p-5 gap-1 flex-shrink-0"
         >
           {/* Logo */}
           <Link
             href="/"
-            className="flex items-center gap-2 text-cyan-400 font-bold mb-6"
+            className="flex items-center gap-2 text-cyan-400 font-bold w-full lg:mb-6"
           >
             ⚡ CareerForge
           </Link>
@@ -582,8 +581,8 @@ export default function DashboardPage() {
           ))}
 
           {/* User section */}
-          <div className="mt-auto pt-4 border-t border-white/5">
-            <div className="flex items-center gap-2.5 mb-3 px-2">
+          <div className="max-lg:absolute max-lg:top-2 max-lg:right-2 lg:mt-auto lg:pt-4 lg:border-t border-white/5">
+            <div className="hidden lg:flex items-center gap-2.5 mb-3 px-2">
               <div className="w-8 h-8 rounded-full bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center text-xs font-bold text-cyan-400 flex-shrink-0">
                 {user.name.charAt(0).toUpperCase()}
               </div>
@@ -608,14 +607,14 @@ export default function DashboardPage() {
         </motion.aside>
 
         {/* ── Main content ──────────────────────────────────────────────── */}
-        <div className="flex-1 p-8 overflow-auto">
+        <div className="flex-1 min-w-0 p-4 lg:p-8">
 
           {/* Header */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
-            className="mb-8 flex items-start justify-between gap-4"
+            className="mb-8 flex flex-wrap items-start justify-between gap-4"
           >
             <div>
               <h1 className="text-3xl font-bold">
@@ -630,7 +629,7 @@ export default function DashboardPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-3 flex-shrink-0">
+            <div className="flex items-center gap-3 flex-wrap">
               <Link href="/resume">
                 <motion.button
                   className="rounded-xl bg-cyan-500 px-4 py-2 text-xs font-semibold text-black"
@@ -660,10 +659,10 @@ export default function DashboardPage() {
           </div>
 
           {/* Middle row — Resume score + Roadmap + Job Match */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 mb-6">
             <ResumeScoreCard lastResume={lastResume} />
-            <RoadmapCard progress={stats.skillsMatched} />
-            <JobMatchCard hasResume={!!lastResume} jobsApplied={appliedJobs} />
+            <RoadmapCard paths={paths} />
+            <JobMatchCard skills={lastResume?.skills ?? []} jobsApplied={appliedJobs} />
           </div>
 
           {/* Quick actions */}

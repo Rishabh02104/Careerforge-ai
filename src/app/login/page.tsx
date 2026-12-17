@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { findUserByEmail, createSession, devAdminBypass } from "@/lib/auth";
+import { verifyPassword, findUserByEmail, createSession, devAdminBypass } from "@/lib/auth";
 import { useAuth } from "@/context/AuthContext";
 
 export default function LoginPage() {
@@ -30,34 +30,38 @@ export default function LoginPage() {
   }
 
   async function handleSubmit() {
+    if (isSubmitting) return;
     const e = validate();
     if (Object.keys(e).length) { setErrors(e); return; }
 
     setIsSubmitting(true);
-    await new Promise((r) => setTimeout(r, 700));
+    try {
+      const user = findUserByEmail(form.email.trim());
 
-    const user = findUserByEmail(form.email);
+      if (!user) {
+        setErrors({ email: "No account found with this email" });
+        setIsSubmitting(false);
+        return;
+      }
 
-    if (!user) {
-      setErrors({ email: "No account found with this email" });
+      if (!(await verifyPassword(user, form.password))) {
+        setErrors({ password: "Incorrect password" });
+        setIsSubmitting(false);
+        return;
+      }
+
+      createSession(user);
+      refreshSession();
+
+      // Admin → /admin, users → /dashboard
+      if (user.role === "admin") {
+        router.push("/admin");
+      } else {
+        router.push("/dashboard");
+      }
+    } catch {
+      setErrors({email:"Local account unavailable. Use localhost or HTTPS and allow browser storage."});
       setIsSubmitting(false);
-      return;
-    }
-
-    if (user.password !== form.password) {
-      setErrors({ password: "Incorrect password" });
-      setIsSubmitting(false);
-      return;
-    }
-
-    createSession(user);
-    refreshSession();
-
-    // Admin → /admin, users → /dashboard
-    if (user.role === "admin") {
-      router.push("/admin");
-    } else {
-      router.push("/dashboard");
     }
   }
 
@@ -153,12 +157,7 @@ export default function LoginPage() {
                     {field.label}
                   </label>
                   {field.key === "password" && (
-                    <Link
-                      href="#"
-                      className="text-[10px] text-cyan-400 hover:underline"
-                    >
-                      Forgot password?
-                    </Link>
+                    <span className="text-[10px] text-slate-400">Local account on this browser</span>
                   )}
                 </div>
                 <input
@@ -216,37 +215,7 @@ export default function LoginPage() {
               )}
             </motion.button>
 
-            {/* Divider */}
-            <div className="relative my-1">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-white/8" />
-              </div>
-              <div className="relative flex justify-center">
-                <span className="bg-[#050816] px-3 text-xs text-slate-500">
-                  or continue with
-                </span>
-              </div>
-            </div>
-
-            {/* Social */}
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                { label: "Google", icon: "🌐" },
-                { label: "GitHub", icon: "🐙" },
-              ].map((p) => (
-                <motion.button
-                  key={p.label}
-                  className="rounded-xl border border-white/10 bg-white/5 py-2.5 text-sm text-slate-300 flex items-center justify-center gap-2"
-                  whileHover={{
-                    backgroundColor: "rgba(255,255,255,0.08)",
-                    scale: 1.02,
-                  }}
-                  whileTap={{ scale: 0.97 }}
-                >
-                  {p.icon} {p.label}
-                </motion.button>
-              ))}
-            </div>
+            <p className="text-xs text-slate-400">Demo profile stored only in this browser. Use a unique test password.</p>
           </div>
 
           <p className="mt-6 text-center text-xs text-slate-500">

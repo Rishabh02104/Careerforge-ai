@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import {progressKey} from "@/lib/progress";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { generateAIResponse } from "@/services/ai";
+import { getAIHint, getAISolution } from "@/services/practice";
 
 interface Problem {
   id: number;
@@ -157,63 +158,6 @@ const PROBLEMS: Problem[] = [
 
 type EditorState = "idle" | "running" | "success" | "error";
 
-async function getAIHint(
-  problem: Problem,
-  code: string
-): Promise<string> {
-  try {
-    const prompt = `
-You are a coding mentor.
-
-The student is solving "${problem.title}".
-
-Current code:
-
-\`\`\`javascript
-${code}
-\`\`\`
-
-Give a helpful hint (NOT the full solution) in 2-3 sentences.
-Be encouraging and point them in the right direction.
-Focus on the algorithm, edge cases, or time complexity if relevant.
-`;
-
-    return await generateAIResponse(prompt);
-  } catch (error) {
-    console.error("AI Hint Error:", error);
-
-    return "Think about the time complexity. Can you solve this in O(n)?";
-  }
-}
-
-
-async function getAISolution(
-  problem: Problem
-): Promise<string> {
-  try {
-    const prompt = `
-Provide a clean, well-commented JavaScript solution for:
-
-Title: ${problem.title}
-
-Problem:
-${problem.description}
-
-Requirements:
-- Return only JavaScript code
-- Add comments explaining the approach
-- Include time complexity and space complexity at the top
-- Follow best coding practices
-`;
-
-    return await generateAIResponse(prompt);
-  } catch (error) {
-    console.error("AI Solution Error:", error);
-
-    return `// Solution unavailable`;
-  }
-}
-
 const difficultyConfig = {
   Easy:   { text: "#22d3ee", bg: "rgba(34,211,238,0.1)",   border: "rgba(34,211,238,0.2)"   },
   Medium: { text: "#f59e0b", bg: "rgba(245,158,11,0.1)",   border: "rgba(245,158,11,0.2)"   },
@@ -232,12 +176,19 @@ export default function CodingPage() {
   const [filter, setFilter] = useState<"All" | "Easy" | "Medium" | "Hard">("All");
   const [solved, setSolved] = useState<Set<number>>(new Set());
 
+  const [drafts,setDrafts] = useState<Record<number,string>>({});
+  useEffect(() => {
+    try { setSolved(new Set(JSON.parse(localStorage.getItem(progressKey("cf_solved")) || "[]"))); }
+    catch { /* Storage is optional. */ }
+  }, []);
   const filtered =
     filter === "All" ? PROBLEMS : PROBLEMS.filter((p) => p.difficulty === filter);
 
   function selectProblem(p: Problem) {
+    if (p.id === selected.id) return;
+    setDrafts({...drafts,[selected.id]:code});
     setSelected(p);
-    setCode(p.starterCode);
+    setCode(drafts[p.id] ?? p.starterCode);
     setHint("");
     setSolution("");
     setShowSolution(false);
@@ -245,37 +196,23 @@ export default function CodingPage() {
     setEditorState("idle");
   }
 
-  function runCode() {
+  async function runCode() {
     setEditorState("running");
     setOutput("");
-    setTimeout(() => {
-      try {
-        // Safe function detection
-        const hasFunction =
-          code.includes("function twoSum") ||
-          code.includes("function isValid") ||
-          code.includes("function reverseList") ||
-          code.includes("function maxSubArray") ||
-          code.includes("function levelOrder") ||
-          code.includes("class LRUCache") ||
-          code.includes("function climbStairs") ||
-          code.includes("function mergeTwoLists") ||
-          code.includes("function exist") ||
-          code.includes("function trap");
-
-        if (hasFunction && code.trim().length > selected.starterCode.trim().length + 5) {
-          setSolved((prev) => new Set([...prev, selected.id]));
-          setOutput("✅ Code compiled successfully! Logic looks good — test your edge cases.");
-          setEditorState("success");
-        } else {
-          setOutput("⚠️ Add your solution inside the function body.");
-          setEditorState("error");
-        }
-      } catch (e: any) {
-        setOutput(`❌ Error: ${e.message}`);
-        setEditorState("error");
-      }
-    }, 800);
+    try {
+      const {checkCode} = await import("@/services/codeRunner");
+      const count = await checkCode(selected.id,code);
+      const completed = new Set([...solved,selected.id]);
+      setSolved(completed);
+      try { localStorage.setItem(progressKey("cf_solved"),JSON.stringify([...completed])); }
+      catch { /* Storage is optional. */ }
+      setOutput(count + "/" + count + " practice tests passed.");
+      setEditorState("success");
+    } catch (error) {
+      const message = (error as {message?:string})?.message || "Unable to run code.";
+      setOutput(message.includes("interrupted") ? "Time limit exceeded." : message);
+      setEditorState("error");
+    }
   }
 
   async function fetchHint() {
@@ -300,10 +237,10 @@ export default function CodingPage() {
 
   return (
     <main className="min-h-screen bg-[#050816] text-white">
-      <div className="flex h-screen overflow-hidden">
+      <div className="flex flex-col md:flex-row md:h-dvh md:overflow-hidden">
 
         {/* ── Problem list sidebar ──────────────────────────────────────────── */}
-        <div className="w-72 border-r border-white/5 flex flex-col flex-shrink-0">
+        <div className="w-full md:w-72 border-r border-white/5 flex flex-col flex-shrink-0">
           <div className="p-4 border-b border-white/5">
             <Link
               href="/practice"
@@ -314,7 +251,7 @@ export default function CodingPage() {
             <div className="flex items-center justify-between mb-3">
               <h2 className="font-bold text-white text-sm">Coding Problems</h2>
               <span className="text-[10px] text-slate-400">
-                {solved.size}/{PROBLEMS.length} solved
+                {solved.size}/{PROBLEMS.length} passed
               </span>
             </div>
 
@@ -332,7 +269,11 @@ export default function CodingPage() {
               {(["All", "Easy", "Medium", "Hard"] as const).map((f) => (
                 <button
                   key={f}
-                  onClick={() => setFilter(f)}
+                  disabled={editorState === "running" || hintLoading}
+                  onClick={() => {
+                    setFilter(f);
+                    if (f !== "All" && selected.difficulty !== f) selectProblem(PROBLEMS.find(p => p.difficulty === f)!);
+                  }}
                   className={`rounded-full px-2.5 py-1 text-[10px] border transition ${
                     filter === f
                       ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-400"
@@ -346,12 +287,13 @@ export default function CodingPage() {
           </div>
 
           {/* Problem list */}
-          <div className="flex-1 overflow-y-auto p-2">
+          <div className="h-40 md:h-auto md:flex-1 overflow-y-auto p-2">
             {filtered.map((p) => {
               const dc = difficultyConfig[p.difficulty];
               return (
                 <motion.button
                   key={p.id}
+                  disabled={editorState === "running" || hintLoading}
                   onClick={() => selectProblem(p)}
                   className={`w-full text-left rounded-xl p-3 mb-1.5 border transition ${
                     selected.id === p.id
@@ -388,7 +330,7 @@ export default function CodingPage() {
         </div>
 
         {/* ── Main editor area ──────────────────────────────────────────────── */}
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div className="min-w-0 flex-1 flex flex-col md:overflow-hidden">
 
           {/* Problem description */}
           <div className="border-b border-white/5 p-5 overflow-y-auto max-h-56 flex-shrink-0">
@@ -411,7 +353,7 @@ export default function CodingPage() {
               </span>
               {solved.has(selected.id) && (
                 <span className="text-[10px] bg-green-500/10 text-green-400 border border-green-500/20 rounded-full px-2 py-0.5">
-                  ✓ Solved
+                  Tests passed previously
                 </span>
               )}
             </div>
@@ -437,10 +379,10 @@ export default function CodingPage() {
           </div>
 
           {/* Code editor */}
-          <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="min-w-0 flex-1 flex flex-col md:overflow-hidden">
 
             {/* Editor toolbar */}
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/5 bg-white/2 flex-shrink-0">
+            <div className="flex items-center justify-between flex-wrap gap-2 px-4 py-2.5 border-b border-white/5 bg-white/2 flex-shrink-0">
               <div className="flex items-center gap-2">
                 <div className="flex gap-1.5">
                   <div className="w-3 h-3 rounded-full bg-red-500/60" />
@@ -486,8 +428,9 @@ export default function CodingPage() {
             {/* Code textarea */}
             <textarea
               value={code}
-              onChange={(e) => setCode(e.target.value)}
-              className="flex-1 bg-[#030712] text-sm text-green-300 font-mono p-4 resize-none focus:outline-none leading-relaxed"
+              disabled={editorState === "running"}
+              onChange={(e) => {setCode(e.target.value);setOutput("");setEditorState("idle")}}
+              className="min-h-56 md:min-h-0 flex-1 bg-[#030712] text-sm text-green-300 font-mono p-4 resize-none focus:outline-none leading-relaxed"
               spellCheck={false}
               style={{ tabSize: 2 }}
             />

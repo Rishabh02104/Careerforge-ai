@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { findUserByEmail, saveUser, createSession } from "@/lib/auth";
+import { protectPassword, findUserByEmail, saveUser, createSession } from "@/lib/auth";
 import { useAuth } from "@/context/AuthContext";
 
 export default function SignupPage() {
@@ -30,33 +30,37 @@ export default function SignupPage() {
   }
 
   async function handleSubmit() {
+    if (isSubmitting) return;
     const e = validate();
     if (Object.keys(e).length) { setErrors(e); return; }
 
     setIsSubmitting(true);
-    await new Promise(r => setTimeout(r, 800)); // simulate API
+    try {
+      if (findUserByEmail(form.email.trim())) {
+        setErrors({ email: "Account already exists" });
+        setIsSubmitting(false);
+        return;
+      }
 
-    if (findUserByEmail(form.email)) {
-      setErrors({ email: "Account already exists" });
+      const user = {
+        id: crypto.randomUUID(),
+        name: form.name.trim(),
+        email: form.email.trim(),
+        ...(await protectPassword(form.password)),
+        createdAt: new Date().toISOString(),
+        role: "user" as const,
+      };
+
+      saveUser(user);
+      createSession(user);
+      refreshSession();
+      setSuccess(true);
+
+      setTimeout(() => router.push("/dashboard"), 1200);
+    } catch {
+      setErrors({email:"Local account unavailable. Use localhost or HTTPS and allow browser storage."});
       setIsSubmitting(false);
-      return;
     }
-
-    const user = {
-      id: crypto.randomUUID(),
-      name: form.name,
-      email: form.email,
-      password: form.password,
-      createdAt: new Date().toISOString(),
-      role: "user" as const,
-    };
-
-    saveUser(user);
-    createSession(user);
-    refreshSession();
-    setSuccess(true);
-
-    setTimeout(() => router.push("/dashboard"), 1200);
   }
 
   return (
@@ -168,34 +172,7 @@ export default function SignupPage() {
                   )}
                 </motion.button>
 
-                {/* Divider */}
-                <div className="relative my-1">
-                  <div className="absolute inset-0 flex items-center">
-                    <div className="w-full border-t border-white/8" />
-                  </div>
-                  <div className="relative flex justify-center">
-                    <span className="bg-[#050816] px-3 text-xs text-slate-500">
-                      or continue with
-                    </span>
-                  </div>
-                </div>
-
-                {/* Social buttons */}
-                <div className="grid grid-cols-2 gap-3">
-                  {[
-                    { label: "Google",  icon: "🌐" },
-                    { label: "GitHub",  icon: "🐙" },
-                  ].map(p => (
-                    <motion.button
-                      key={p.label}
-                      className="rounded-xl border border-white/10 bg-white/5 py-2.5 text-sm text-slate-300 flex items-center justify-center gap-2"
-                      whileHover={{ backgroundColor: "rgba(255,255,255,0.08)", scale: 1.02 }}
-                      whileTap={{ scale: 0.97 }}
-                    >
-                      {p.icon} {p.label}
-                    </motion.button>
-                  ))}
-                </div>
+                <p className="text-xs text-slate-400">Demo profile stored only in this browser. Use a unique test password.</p>
               </div>
 
               <p className="mt-6 text-center text-xs text-slate-500">

@@ -91,27 +91,19 @@ export default function DemoPage() {
   const [codingStatus, setCodingStatus] = useState<"idle" | "running" | "success" | "error">("idle");
   const [codingOutput, setCodingOutput] = useState("");
 
-  const handleRunCode = async () => {
+  const handleRunCode = async (source = code) => {
     setCodingStatus("running");
     setCodingOutput("");
 
-    await new Promise((r) => setTimeout(r, 1200));
-
-    // Simple test suite simulation
-    const codeClean = code.replace(/\s+/g, "");
-    const hasReverse = codeClean.includes(".reverse") || codeClean.includes("split('').reverse") || codeClean.includes("split(\"\").reverse");
-    const hasLoop = codeClean.includes("for(") || codeClean.includes("while(") || codeClean.includes("for ");
-
-    if (hasReverse || hasLoop) {
+    try {
+      const {checkCode} = await import("@/services/codeRunner");
+      const count = await checkCode(0,source);
       setCodingStatus("success");
-      setCodingOutput(
-        "✓ Test 1: reverseString('hello') -> 'olleh' (Passed)\n✓ Test 2: reverseString('careerforge') -> 'egrofreerac' (Passed)\n\nGreat job! Your solution is correct. Time Complexity: O(N), Space Complexity: O(N)."
-      );
-    } else {
+      setCodingOutput(count + "/" + count + " tests passed.");
+    } catch (error) {
       setCodingStatus("error");
-      setCodingOutput(
-        "✗ Test 1: reverseString('hello') -> 'hello' (Failed. Expected 'olleh')\n\n🤖 AI Hint: You returned the original string. To reverse a string, try splitting it into an array of characters, reversing that array, and joining it back together: str.split('').reverse().join('')"
-      );
+      const message = (error as {message?:string})?.message;
+      setCodingOutput(message === "interrupted" ? "Time limit exceeded." : message || "Could not run code.");
     }
   };
 
@@ -406,7 +398,7 @@ export default function DemoPage() {
 
                     <textarea
                       value={code}
-                      onChange={(e) => setCode(e.target.value)}
+                      onChange={(e) => {setCode(e.target.value);setCodingStatus("idle")}}
                       rows={8}
                       className="w-full bg-[#050816]/60 border border-white/5 rounded-xl px-4 py-3 font-mono text-xs text-cyan-400 leading-relaxed focus:outline-none focus:border-cyan-500/30 resize-none"
                       disabled={codingStatus === "running"}
@@ -415,7 +407,7 @@ export default function DemoPage() {
                     <div className="flex justify-between items-center mt-1">
                       <span className="text-[10px] text-slate-500 font-mono">JS Engine Node v18</span>
                       <motion.button
-                        onClick={handleRunCode}
+                        onClick={() => handleRunCode()}
                         disabled={codingStatus === "running"}
                         className="rounded-xl bg-cyan-500 px-6 py-2.5 text-xs font-bold text-black"
                         whileHover={{ scale: 1.02 }}
@@ -462,7 +454,7 @@ export default function DemoPage() {
                       <div className="flex-1 flex flex-col gap-4 font-mono text-[11px] text-red-400">
                         <p className="whitespace-pre-wrap leading-relaxed">{codingOutput}</p>
                         <motion.button
-                          onClick={() => setCode(`function reverseString(str) {\n  return str.split('').reverse().join('');\n}`)}
+                          onClick={() => {const source = `function reverseString(str) {\n  return str.split('').reverse().join('');\n}`; setCode(source); void handleRunCode(source)}}
                           className="mt-auto w-full rounded-xl border border-red-500/25 bg-red-500/5 py-2.5 text-xs text-red-400 font-semibold hover:bg-red-500/10 transition"
                           whileHover={{ scale: 1.02 }}
                         >

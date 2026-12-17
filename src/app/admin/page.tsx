@@ -42,19 +42,17 @@ export default function AdminPage() {
         const now = new Date();
         return (now.getTime() - d.getTime()) < 7 * 24 * 60 * 60 * 1000;
       }).length, color: "#8b5cf6" },
-    { label: "Active Today",   value: Math.floor(users.length * 0.3), color: "#06b6d4" },
-    { label: "Avg Score",      value: "78",           color: "#a78bfa" },
   ];
 
   return (
     <main className="min-h-screen bg-[#050816] text-white">
-      <div className="flex min-h-screen">
+      <div className="flex flex-col md:flex-row min-h-screen">
 
         {/* Sidebar */}
         <motion.aside
           initial={{ x: -60, opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
-          className="w-60 border-r border-white/5 bg-white/2 backdrop-blur-xl flex flex-col p-6 gap-2 flex-shrink-0"
+          className="w-full md:w-60 border-r border-white/5 bg-white/2 backdrop-blur-xl flex flex-col p-6 gap-2 flex-shrink-0"
         >
           <Link href="/" className="flex items-center gap-2 text-cyan-400 font-bold text-lg mb-2">
             ⚡ CareerForge
@@ -65,27 +63,8 @@ export default function AdminPage() {
             </span>
           </div>
 
-          {[
-            { icon: "📊", label: "Overview",   active: true  },
-            { icon: "👥", label: "Users",      active: false },
-            { icon: "📄", label: "Resumes",    active: false },
-            { icon: "💬", label: "Interviews", active: false },
-            { icon: "📈", label: "Analytics",  active: false },
-            { icon: "⚙️", label: "Settings",  active: false },
-          ].map(item => (
-            <motion.div
-              key={item.label}
-              className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm cursor-pointer transition ${
-                item.active
-                  ? "bg-cyan-500/10 border border-cyan-500/20 text-cyan-400"
-                  : "text-slate-400 hover:text-white hover:bg-white/5"
-              }`}
-              whileHover={{ x: 4 }}
-            >
-              <span>{item.icon}</span>
-              {item.label}
-            </motion.div>
-          ))}
+          <Link href="#users" className="text-cyan-400">Local profiles</Link>
+          <Link href="/practice" className="text-slate-300">Practice center</Link>
 
           <div className="mt-auto pt-4 border-t border-white/5">
             <div className="flex items-center gap-3 mb-3 px-2">
@@ -123,7 +102,7 @@ export default function AdminPage() {
                   </span>
                 </h1>
                 <p className="text-slate-400 text-sm mt-1">
-                  Manage users and monitor platform activity
+                  Manage demo profiles saved in this browser
                 </p>
               </div>
               <motion.div
@@ -137,7 +116,7 @@ export default function AdminPage() {
             </div>
 
             {/* Stats */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+            <div className="grid grid-cols-2 md:grid-cols-2 gap-4 mb-8">
               {stats.map((s, i) => (
                 <motion.div
                   key={s.label}
@@ -163,7 +142,7 @@ export default function AdminPage() {
                 <h2 className="font-semibold text-base">Registered Users</h2>
                 <input
                   type="text"
-                  placeholder="Search users..."
+                  id="users" placeholder="Search users..."
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500/50 w-52"
