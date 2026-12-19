@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="252" viewBox="0 0 1040 252" role="img" aria-label="CareerForge.AI">
+<title>CareerForge.AI</title>
+<defs>
+<linearGradient id="paper"><stop stop-color="#0b1221"/><stop offset="1" stop-color="#152438"/></linearGradient>
+<g id="lines" fill="none" stroke="#b99bff" stroke-width="1"><path d="M530 265 Q800 235 987 -40" opacity="0.22"/>
+<path d="M536 265 Q804 226 990 -40" opacity="0.31"/>
+<path d="M542 265 Q808 217 993 -40" opacity="0.40"/>
+<path d="M548 265 Q812 208 996 -40" opacity="0.49"/>
+<path d="M554 265 Q816 199 999 -40" opacity="0.59"/>
+<path d="M560 265 Q820 190 1002 -40" opacity="0.68"/>
+<path d="M566 265 Q824 181 1005 -40" opacity="0.22"/>
+<path d="M572 265 Q828 172 1008 -40" opacity="0.31"/>
+<path d="M578 265 Q832 163 1011 -40" opacity="0.40"/>
+<path d="M584 265 Q836 154 1014 -40" opacity="0.49"/>
+<path d="M590 265 Q840 145 1017 -40" opacity="0.59"/>
+<path d="M596 265 Q844 136 1020 -40" opacity="0.68"/>
+<path d="M602 265 Q848 127 1023 -40" opacity="0.22"/>
+<path d="M608 265 Q852 118 1026 -40" opacity="0.31"/>
+<path d="M614 265 Q856 109 1029 -40" opacity="0.40"/>
+<path d="M620 265 Q860 100 1032 -40" opacity="0.49"/>
+<path d="M626 265 Q864 91 1035 -40" opacity="0.59"/>
+<path d="M632 265 Q868 82 1038 -40" opacity="0.68"/>
+<path d="M638 265 Q872 73 1041 -40" opacity="0.22"/>
+<path d="M644 265 Q876 64 1044 -40" opacity="0.31"/>
+<path d="M650 265 Q880 55 1047 -40" opacity="0.40"/>
+<path d="M656 265 Q884 46 1050 -40" opacity="0.49"/>
+<path d="M662 265 Q888 37 1053 -40" opacity="0.59"/>
+<path d="M668 265 Q892 28 1056 -40" opacity="0.68"/>
+<path d="M674 265 Q896 19 1059 -40" opacity="0.22"/>
+<path d="M680 265 Q900 10 1062 -40" opacity="0.31"/>
+<path d="M686 265 Q904 1 1065 -40" opacity="0.40"/>
+<path d="M692 265 Q908 -8 1068 -40" opacity="0.49"/>
+<path d="M698 265 Q912 -17 1071 -40" opacity="0.59"/>
+<path d="M704 265 Q916 -26 1074 -40" opacity="0.68"/>
+<path d="M710 265 Q920 -35 1077 -40" opacity="0.22"/>
+<path d="M716 265 Q924 -44 1080 -40" opacity="0.31"/>
+<path d="M722 265 Q928 -53 1083 -40" opacity="0.40"/>
+<path d="M728 265 Q932 -62 1086 -40" opacity="0.49"/>
+<path d="M734 265 Q936 -71 1089 -40" opacity="0.59"/>
+<path d="M740 265 Q940 -80 1092 -40" opacity="0.68"/></g>
+</defs>
+<rect width="1040" height="252" rx="16" fill="url(#paper)"/>
+<use href="#lines"/>
+<g stroke-dasharray="9 397" stroke-linecap="round"><use href="#lines"/><animate attributeName="stroke-dashoffset" from="406" to="0" dur="12s" repeatCount="indefinite"/></g>
+<g fill="#b99bff" font-family="monospace" font-size="16">
+<path d="M48 49h34m-17 -17v34" stroke="#b99bff" stroke-width="3"/>
+<text x="99" y="55">RISHABH02104   /   PROJECT 01</text>
+<text x="44" y="149" fill="#f6f9ff" font-family="Georgia,serif" font-size="69">CareerForge.AI</text>
+<text x="48" y="202">RESUME ANALYSIS   /   INTERVIEW PRACTICE</text></g>
+</svg>
